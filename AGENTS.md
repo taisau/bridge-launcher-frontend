@@ -23,7 +23,8 @@ Sibling files (not loaded natively, read on demand): [[AGENTS.frontend]] (UI beh
 - **Flyout rows do not rely on `click`**: Chromium drops the synthesized click after ~8 px of finger drift, so rows launch on `touchend` with their own 24 px tolerance ([[AGENTS.frontend]]). Keep rows contiguous and full-width: a tap that misses a row bubbles to `<main>` and closes the flyout.
 - **Haptics**: `navigator.vibrate` has duration only, no amplitude, and below ~10 ms it is imperceptible or a sharp tick. For a soft feel use `triggerTick()` (`haptics.ts`): native `Bridge.performHaptic` (APK v27+, `SEGMENT_FREQUENT_TICK`), falling back to `vibrate(5)`. The flyout uses it; the `App.vue` gestures still use hard `triggerHaptic()` (12-25 ms). Vibrate on `touchstart` (a vibration is cancelled when the page hides at intent hand-off). Each `vibrate()` cancels the previous one, so the flyout's first wave touch is processed silently. Chromium may also block `vibrate` until the page has had a real tap (unverified).
 - **Keep the app-list retries unconditional.** After a cold start Bridge can return a *partial* app list (folders silently lose entries). Do not gate the re-read on "list is empty".
-- **Timed calendar events**: Stalwart returns `start` for timed *and* all-day events without a `Z`; for timed events the true instant is `utcStart` (`Etc/UTC`). Timed events read time, filter and sort from `utcStart`; all-day events use floating-local `start` (their `utcStart` is the previous day in UTC-7). The JMAP window is wide (−1/+2 days) with exact filtering in JS. Stalwart rejects `utcStart` as a sort key (sort client-side). No server-side recurrence expansion (none exist in the data).
+- **Timed calendar events**: Stalwart returns `start` for timed *and* all-day events without a `Z`; for timed events the true instant is `utcStart` (`Etc/UTC`). Timed events read time, filter and sort from `utcStart`; all-day events use floating-local `start` (their `utcStart` is the previous day in UTC-7). The JMAP window is wide (−1/+2 days, local date-times plus `timeZone`) with exact filtering in JS. Stalwart rejects `utcStart` as a sort key (sort client-side). Repeating events need `expandRecurrences: true` in the query (Stalwart supports it; without it they show only on their first date).
+- **Multi-day all-day events** show every day they cover; longer than `LONG_EVENT_DAYS` (14) only on the first and last day (John's choice 2026-12-08, so months-long trips do not sit on the home screen). Timed events show on their start day only.
 - **Probe the real API response before writing a fix**; reasoning from the symptom produced a wrong data-shape assumption once.
 - **A `null` from `fetchCalendarEvents` must be assigned**, not skipped: it means nothing current to show. Skipping it left days-old events on screen (fixed `v1.0.0`).
 - **Firefox web app (iHasMail)**: everything on `ihasmail.taisau.tv` (logo, manifest, `/api/auth/login`) is behind Authelia. A stale session shows the shell without the cat logo and "could not sign in"; sign in at `login.taisau.tv` in a normal tab, then reopen (clear the web app's data if needed). The manifest is `standalone` (status bar stays; true fullscreen would need a server-side manifest override, declined).
@@ -34,7 +35,7 @@ Sibling files (not loaded natively, read on demand): [[AGENTS.frontend]] (UI beh
 
 | Part | Version | Notes |
 |---|---|---|
-| Frontend | `v1.0.0` | calendar confirmed on the phone 2026-12-08. Not yet confirmed on the phone: `7 memo` record/long-press (`v0.7.0`), sync state labels (`v0.8.6`), full-width flyout rows (`v0.9.2`), right swipe to Google News (`v0.9.3`), 12-hour clock (`v0.9.5`), clock/countdown refresh on resume (`v0.9.6`) |
+| Frontend | `v1.0.1` | calendar fetch confirmed on the phone 2026-12-08. Not yet confirmed on the phone: repeating and multi-day events (`v1.0.1`), `7 memo` record/long-press (`v0.7.0`), sync state labels (`v0.8.6`), full-width flyout rows (`v0.9.2`), right swipe to Google News (`v0.9.3`), 12-hour clock (`v0.9.5`), clock/countdown refresh on resume (`v0.9.6`) |
 | APK | `v27` (`BridgeLauncher-v27.apk`, versionCode 27) | signer SHA-256 `37292fe9…`; installed and confirmed on the phone 2026-11-01 |
 | Native source | `launcher-src/` | gitignored here, persisted on GitHub branch `patched`, tag `v27` |
 
@@ -90,4 +91,4 @@ Sibling files (not loaded natively, read on demand): [[AGENTS.frontend]] (UI beh
 
 ## History
 
-Dated history in [[AGENTS.history]]. Latest: 2026-12-08 calendar fixed (revoked password on the phone, stale events kept on screen), `v1.0.0`.
+Dated history in [[AGENTS.history]]. Latest: 2026-12-08 calendar fixed (revoked password on the phone, stale events kept on screen, repeating and multi-day events), `v1.0.1`.

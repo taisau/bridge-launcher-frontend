@@ -31,6 +31,8 @@ interface JmapEvent {
 const CALENDAR_CACHE_KEY = 'calendar_events'
 const FIVE_MINUTES = 5 * 60 * 1000
 const MAX_EVENTS = 4
+// All-day events longer than this show only on their first and last days.
+const LONG_EVENT_DAYS = 14
 
 // Only a successfully parsed config is remembered: a failed fetch (cold start,
 // bundle mid-sync) is retried on the next call instead of sticking for the session.
@@ -53,7 +55,18 @@ function localDateKey(d: Date): string {
 }
 
 function isAllDay(ev: JmapEvent): boolean {
-  return !!ev.showWithoutTime || /^P\d+D$/.test(ev.duration || '')
+  return !!ev.showWithoutTime || /^P\d+[DW]$/.test(ev.duration || '')
+}
+
+// Whole days in an all-day duration ("P5D", "P6W"); 1 when it has none.
+function durationDays(ev: JmapEvent): number {
+  const m = /^P(?:(\d+)W)?(?:(\d+)D)?/.exec(ev.duration || '')
+  return Number(m?.[1] || 0) * 7 + Number(m?.[2] || 0) || 1
+}
+
+// Durations are end-exclusive: P4D starting 9/4 covers 9/4..9/7.
+function lastDay(ev: JmapEvent, start: Date): Date {
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() + durationDays(ev) - 1)
 }
 
 // The effective start instant: utcStart for timed, floating-local start for
@@ -63,20 +76,27 @@ function effectiveStart(ev: JmapEvent): Date {
   return new Date(raw)
 }
 
+// Timed events show on their start day; all-day events on every day they
+// cover, except long ones (first and last day only).
 function isToday(ev: JmapEvent): boolean {
   const d = effectiveStart(ev)
   if (isNaN(d.getTime())) return false
-  return localDateKey(d) === localDateKey(new Date())
+  const today = localDateKey(new Date())
+  const first = localDateKey(d)
+  if (!isAllDay(ev)) return first === today
+  const last = localDateKey(lastDay(ev, d))
+  if (durationDays(ev) > LONG_EVENT_DAYS) return today === first || today === last
+  return first <= today && today <= last
 }
 
-// JMAP after/before are UTC instants; a window of -1/+2 days around local
-// midnight covers any event whose local start date is today regardless of
-// timezone offset. Exact filtering happens on `start` in isToday().
+// A window of -1/+2 days around today, as the local date-times JMAP expects
+// alongside `timeZone`. The server returns anything overlapping it, including
+// events already in progress; exact filtering happens in isToday().
 function queryWindow(): { after: string; before: string } {
   const now = new Date()
-  const after = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  const before = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2)
-  return { after: after.toISOString(), before: before.toISOString() }
+  const midnight = (offset: number) =>
+    `${localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset))}T00:00:00`
+  return { after: midnight(-1), before: midnight(2) }
 }
 
 // Cached events belong to the day they were fetched for. After midnight they
@@ -158,8 +178,11 @@ async function fetchTodayEvents(config: CalendarConfig): Promise<CalendarDisplay
   const { personal, shared } = await resolveAccountIds(config)
   const { after, before } = queryWindow()
   const props = ['title', 'start', 'utcStart', 'duration', 'showWithoutTime']
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  // expandRecurrences returns each occurrence with its own start; without it a
+  // repeating event only carries its first date.
   const call = (accountId: string, q: string, g: string) => [
-    ['CalendarEvent/query', { accountId, filter: { after, before }, limit: 50 }, q],
+    ['CalendarEvent/query', { accountId, filter: { after, before }, expandRecurrences: true, timeZone, limit: 50 }, q],
     ['CalendarEvent/get', { accountId, '#ids': { resultOf: q, name: 'CalendarEvent/query', path: '/ids' }, properties: props }, g]
   ]
 
@@ -209,14 +232,10 @@ function toDisplay(ev: JmapEvent & { isShared: boolean }): CalendarDisplayEvent 
       ? null
       : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-  // duration PnD is end-exclusive in JMAP/ics: P4D starting 9/4 covers
-  // 9/4..9/7, so the last covered day is start + days - 1. Single-day
-  // durations (P1D, PT5H...) get no range label. Range labels only apply to
-  // all-day events.
+  // Range labels only apply to multi-day all-day events.
   let endDateLabel: string | null = null
-  const days = /^P(?:(\d+)D)/.exec(ev.duration || '')
-  if (allDay && days && Number(days[1]) >= 2 && valid) {
-    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + Number(days[1]) - 1)
+  if (allDay && valid && durationDays(ev) >= 2) {
+    const end = lastDay(ev, d)
     endDateLabel = `${end.getMonth() + 1}/${end.getDate()}`
   }
 
