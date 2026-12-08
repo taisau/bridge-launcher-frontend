@@ -9,15 +9,14 @@ const excludedRanges: DateRange[] = [
   { start: new Date(2026, 4, 16), end: new Date(2026, 4, 25) }, // V1: May
   { start: new Date(2026, 5, 3), end: new Date(2026, 5, 5) },  // Surgery
   { start: new Date(2026, 5, 29), end: new Date(2026, 6, 3) }, // V2: June/July
-  { start: new Date(2026, 10, 25), end: new Date(2026, 10, 27) }, // V4: November
+  { start: new Date(2026, 10, 26), end: new Date(2026, 10, 27) }, // V4: Thanksgiving (Wed Nov 25 was worked)
+  { start: new Date(2026, 11, 23), end: new Date(2026, 11, 27) }, // V4b: Christmas (Dec 23 floating holiday)
   { start: new Date(2027, 0, 8), end: new Date(2027, 0, 15) }, // V5: Puerto Vallarta
   { start: new Date(2027, 2, 6), end: new Date(2027, 2, 14) }, // V6: March (TBD)
   { start: new Date(2027, 4, 15), end: new Date(2027, 4, 23) }  // V7: May (Central Oregon)
 ];
 
 const standaloneClosures: Date[] = [
-  new Date(2026, 11, 24), // Christmas Eve
-  new Date(2026, 11, 25), // Christmas
   new Date(2027, 0, 1),   // New Year's Day
   new Date(2027, 8, 6),   // Labor Day
   new Date(2027, 4, 31), // Memorial Day

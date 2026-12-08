@@ -249,7 +249,7 @@ const loadData = async (force = false): Promise<void> => {
         customLabels.value = await labelsRes.value.json()
       }
 
-      updateRemainingDays(now.value)
+      updateRemainingDays(new Date())
 
       fetchLocation(force)
         .then(loc => {
@@ -266,10 +266,10 @@ const loadData = async (force = false): Promise<void> => {
           if (w) { fixedWeather.value = w }
         })
         .catch(e => console.warn('fixed weather: chain error', e))
+      // Assign null too: it means there is nothing current to show, and keeping
+      // the old value would leave an earlier day's events on screen.
       fetchCalendarEvents(force)
-        .then(d => {
-          if (d) { calendarEvents.value = d }
-        })
+        .then(d => { calendarEvents.value = d })
         .catch(e => console.warn('calendar: chain error', e))
     } catch (error) {
       console.error("Failed to load launcher data:", error)
@@ -392,6 +392,7 @@ onMounted(() => {
   retryTimers = [2000, 6000].map(ms => setTimeout(refreshApps, ms))
   // Display is HH:MM, so tick once per minute, aligned to the boundary.
   const tickClock = () => {
+    if (clockTimer) clearTimeout(clockTimer)
     now.value = new Date()
     updateRemainingDays(now.value)
     // The calendar and weather are per-day; reload when midnight passes while
@@ -413,6 +414,9 @@ onMounted(() => {
     }
     if (event.name === 'afterResume') {
       closeFlyout()
+      // Timers do not run while the WebView is paused, so the clock, date and
+      // countdown would stay at their pre-pause values until the next tick.
+      tickClock()
       scheduleLoadData()
     }
     if (['appInstalled', 'appRemoved', 'appUpdated'].includes(event.name)) {
@@ -610,6 +614,9 @@ const formatDate = (date: Date) => {
   return `${countdown}${weekday} ${year}-${month}-${day}`;
 }
 
+const formatClock = (date: Date) =>
+  `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}`
+
 const formatStaleTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 }
@@ -650,7 +657,7 @@ const eventLine = (ev: CalendarDisplayEvent) => {
     <!-- Clock Header -->
     <header class="mb-8 cursor-default" @click.stop="openBridgeSettings">
       <h1 class="text-3xl font-extrabold tracking-tighter lowercase">
-        {{ now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }}
+        {{ formatClock(now) }}
       </h1>
       <p class="text-[10px] lowercase tracking-wider text-gray-500 mt-1 pl-0.5 flex justify-between items-baseline pr-2">
         <span>{{ formatDate(now) }}</span>

@@ -46,3 +46,7 @@ Hold ~100 ms on the right edge (15 px drift cancels). Fisheye wave, letters only
 
 ## Resilience
 `loadData` uses `Promise.allSettled` and checks `res.ok` before `.json()`. `refreshApps()` re-reads just the app list at 2 s and 6 s after start. A failed fetch of `hidden_apps.json` / `custom_labels.json` keeps the previous values, and a failed `ha-config.json` / `calendar-config.json` fetch is retried on the next call (only a valid config is cached). All external fetches have an 8 s `AbortSignal.timeout`. Weather, location and calendar are cached in `localStorage` with an `isStale` fallback.
+
+## Clock
+
+The home clock is 12-hour without am/pm (`formatClock`). Timers do not run while the WebView is paused, so `afterResume` calls `tickClock()` to refresh clock, date and countdown.
